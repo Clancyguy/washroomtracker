@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <title>Classroom Washroom Tracker</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        /* Prevent selection and default touch behaviors on iPad */
+        * {
+            -webkit-tap-highlight-color: transparent;
+            touch-action: manipulation;
+        }
+
+        body {
+            overscroll-behavior-y: contain;
+            background: linear-gradient(135deg, #e0f2fe 0%, #f0f9ff 100%);
+            background-attachment: fixed;
+        }
+
+        @keyframes float {
+            0%, 100% { transform: translateY(0px) rotate(0deg); }
+            50% { transform: translateY(-8px) rotate(1.5deg); }
+        }
+
+        .bubble {
+            animation: float 4s ease-in-out infinite;
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            cursor: pointer;
+            user-select: none;
+            -webkit-user-select: none;
+        }
+
+        .bubble:nth-child(even) { animation-duration: 5s; animation-delay: 0.5s; }
+        .bubble:nth-child(3n) { animation-duration: 4.5s; animation-delay: 0.2s; }
+
+        .bubble:active {
+            transform: scale(0.85);
+            filter: brightness(0.9);
+        }
+
+        #logContent::-webkit-scrollbar, .custom-scroll::-webkit-scrollbar {
+            width: 8px;
+        }
+        #logContent::-webkit-scrollbar-thumb, .custom-scroll::-webkit-scrollbar-thumb {
+            background: #cbd5e1;
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body class="min-h-screen font-sans p-4 md:p-6 lg:p-8">
+
+    <div id="app" class="max-w-[1400px] mx-auto flex flex-col h-[calc(100vh-4rem)]">
+        <!-- Header -->
+        <div class="flex flex-row justify-between items-center mb-6 gap-4">
+            <div>
+                <h1 class="text-2xl md:text-4xl font-black text-sky-800 flex items-center gap-2">
+                    🫧 <span class="hidden sm:inline">Washroom Tracker</span><span class="sm:hidden">Tracker</span>
+                </h1>
+                <p class="text-sky-600 font-bold text-sm md:text-base">Tap to leave • Tap list to return</p>
+            </div>
+            
+            <div class="flex gap-2">
+                <button onclick="toggleEditMode()" class="bg-white/80 backdrop-blur p-3 rounded-xl border-2 border-sky-200 text-sky-700 font-bold shadow-sm active:scale-95 text-sm md:text-base">
+                    ⚙️ <span class="hidden md:inline">Class List</span>
+                </button>
+                <button onclick="toggleLog()" class="bg-sky-600 text-white p-3 rounded-xl shadow-lg font-bold active:scale-95 text-sm md:text-base">
+                    📋 <span class="hidden md:inline">View Log</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- Main Bubble Grid -->
+        <div class="flex-grow overflow-y-auto custom-scroll pr-2">
+            <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 xl:grid-cols-7 gap-4 md:gap-6 items-center justify-items-center pb-10" id="bubbleGrid"></div>
+        </div>
+
+        <!-- Out Section (Sticky Bottom) -->
+        <div id="outSection" class="mt-4 border-t-4 border-dashed border-sky-200 pt-4 hidden bg-white/40 backdrop-blur-md rounded-t-3xl p-4">
+            <h2 class="text-xl font-black text-orange-600 mb-3 flex items-center gap-2">🏃‍♂️ Out of Room</h2>
+            <div id="outList" class="flex flex-wrap gap-3"></div>
+        </div>
+
+        <!-- Edit Modal -->
+        <div id="editModal" class="fixed inset-0 bg-sky-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden">
+            <div class="bg-white rounded-[2rem] p-6 w-full max-w-lg shadow-2xl">
+                <h3 class="text-2xl font-bold text-gray-800 mb-2">Student Roster</h3>
+                <p class="text-gray-500 mb-4 text-sm">Paste names separated by commas.</p>
+                <textarea id="studentInput" class="w-full h-64 border-2 border-gray-100 bg-gray-50 rounded-2xl p-4 focus:border-sky-400 focus:bg-white outline-none transition-all text-lg"></textarea>
+                <div class="flex flex-col sm:flex-row justify-end gap-3 mt-6">
+                    <button onclick="toggleEditMode()" class="px-6 py-3 text-gray-400 font-bold order-2 sm:order-1">Cancel</button>
+                    <button onclick="saveStudents()" class="px-8 py-3 bg-sky-600 text-white rounded-xl font-bold shadow-xl active:scale-95 order-1 sm:order-2">Save Class</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Log Modal -->
+        <div id="logModal" class="fixed inset-0 bg-sky-900/60 backdrop-blur-sm flex items-center justify-center p-4 z-50 hidden">
+            <div class="bg-white rounded-[2rem] p-6 w-full max-w-xl shadow-2xl h-[85vh] flex flex-col">
+                <div class="flex justify-between items-center mb-6">
+                    <h3 class="text-2xl font-bold text-gray-800">Departure Log</h3>
+                    <div class="flex gap-2">
+                        <button onclick="exportCSV()" class="text-sky-600 font-bold p-2 text-sm bg-sky-50 rounded-lg">Export CSV</button>
+                        <button onclick="clearLog()" class="text-red-500 font-bold p-2 hover:bg-red-50 rounded-lg text-sm">Clear</button>
+                    </div>
+                </div>
+                <div id="logContent" class="flex-grow overflow-y-auto space-y-2 pr-2"></div>
+                <button onclick="toggleLog()" class="mt-6 w-full py-4 bg-gray-100 rounded-xl font-bold text-gray-700 active:scale-95">Close</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let students = JSON.parse(localStorage.getItem('washroom_students')) || [
+            "Avery", "Blake", "Casey", "Dakota", "Emerson", "Finley", "Grey", "Hayden",
+            "Indigo", "Jordan", "Kendall", "Logan", "Morgan", "Noel", "Oakley", "Parker"
+        ];
+        let outStudents = [];
+        let log = JSON.parse(localStorage.getItem('washroom_log')) || [];
+
+        const colors = ['bg-rose-400', 'bg-sky-400', 'bg-emerald-400', 'bg-amber-400', 'bg-violet-400', 'bg-orange-400', 'bg-indigo-400', 'bg-teal-400', 'bg-fuchsia-400', 'bg-lime-400'];
+
+        function render() {
+            const grid = document.getElementById('bubbleGrid');
+            const outList = document.getElementById('outList');
+            const outSection = document.getElementById('outSection');
+            grid.innerHTML = '';
+            outList.innerHTML = '';
+
+            students.filter(s => !outStudents.includes(s)).forEach((name, index) => {
+                const bubble = document.createElement('div');
+                bubble.className = `bubble ${colors[index % colors.length]} w-24 h-24 sm:w-28 sm:h-28 lg:w-32 lg:h-32 rounded-full flex items-center justify-center text-center p-3 font-black text-white shadow-lg border-2 border-white/40 text-sm sm:text-base lg:text-lg overflow-hidden break-words`;
+                bubble.innerText = name;
+                bubble.onclick = (e) => { e.preventDefault(); leaveRoom(name); };
+                grid.appendChild(bubble);
+            });
+
+            if (outStudents.length > 0) {
+                outSection.classList.remove('hidden');
+                outStudents.forEach(name => {
+                    const badge = document.createElement('div');
+                    badge.className = "bg-white border-2 border-orange-200 px-4 py-2 rounded-2xl flex items-center gap-2 cursor-pointer shadow-sm active:scale-95";
+                    badge.innerHTML = `<span class="text-orange-600 font-black text-lg">${name}</span><span class="text-[10px] bg-orange-100 text-orange-700 px-2 py-0.5 rounded-full font-bold">Return</span>`;
+                    badge.onclick = (e) => { e.preventDefault(); returnToRoom(name); };
+                    outList.appendChild(badge);
+                });
+            } else { outSection.classList.add('hidden'); }
+        }
+
+        function leaveRoom(name) {
+            if (outStudents.includes(name)) return;
+            outStudents.push(name);
+            const now = new Date();
+            log.unshift({ name, time: now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }), date: now.toLocaleDateString() });
+            localStorage.setItem('washroom_log', JSON.stringify(log));
+            render();
+            updateLogUI();
+        }
+
+        function returnToRoom(name) {
+            outStudents = outStudents.filter(s => s !== name);
+            render();
+        }
+
+        function toggleEditMode() {
+            const modal = document.getElementById('editModal');
+            if (modal.classList.contains('hidden')) {
+                document.getElementById('studentInput').value = students.join(', ');
+                modal.classList.remove('hidden');
+            } else { modal.classList.add('hidden'); }
+        }
+
+        function saveStudents() {
+            students = document.getElementById('studentInput').value.split(',').map(s => s.trim()).filter(s => s !== '');
+            localStorage.setItem('washroom_students', JSON.stringify(students));
+            outStudents = [];
+            toggleEditMode();
+            render();
+        }
+
+        function toggleLog() {
+            document.getElementById('logModal').classList.toggle('hidden');
+            updateLogUI();
+        }
+
+        function updateLogUI() {
+            const container = document.getElementById('logContent');
+            if (log.length === 0) { container.innerHTML = '<p class="text-gray-400 text-center py-20 font-bold">No trips logged.</p>'; return; }
+            container.innerHTML = log.map(entry => `
+                <div class="flex justify-between items-center p-4 bg-gray-50 rounded-xl border border-gray-100">
+                    <span class="font-bold text-lg text-sky-900">${entry.name}</span>
+                    <div class="text-right">
+                        <div class="text-sky-600 font-bold text-sm">${entry.time}</div>
+                        <div class="text-[10px] text-gray-400 font-bold uppercase">${entry.date}</div>
+                    </div>
+                </div>`).join('');
+        }
+
+        function clearLog() {
+            if (confirm('Clear history?')) { log = []; localStorage.setItem('washroom_log', JSON.stringify(log)); updateLogUI(); }
+        }
+
+        function exportCSV() {
+            if (log.length === 0) return;
+            let csvContent = "data:text/csv;charset=utf-8,Name,Date,Time\n";
+            log.forEach(e => { csvContent += `${e.name},${e.date},${e.time}\n`; });
+            const encodedUri = encodeURI(csvContent);
+            const link = document.createElement("a");
+            link.setAttribute("href", encodedUri);
+            link.setAttribute("download", `washroom_log_${new Date().toLocaleDateString()}.csv`);
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+        }
+
+        window.onload = render;
+    </script>
+</body>
+</html>
